@@ -1,0 +1,190 @@
+import React, { useState, useEffect, useRef } from "react";
+
+// ===== USERS =====
+const USERS = {
+  "teenant4467": { password: "Modehut0", isAdmin: true },
+  "player1": { password: "1234", isAdmin: false }
+};
+
+export default function Game() {
+  const [user, setUser] = useState(null);
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+
+  const gameRef = useRef(null);
+
+  const [player, setPlayer] = useState({ x: 200, y: 200, hp: 100, maxHp: 100 });
+  const [mouse, setMouse] = useState({ x: 0, y: 0 });
+  const [bullets, setBullets] = useState([]);
+  const [enemies, setEnemies] = useState([
+    { x: 100, y: 100, hp: 60, maxHp: 60 },
+    { x: 300, y: 250, hp: 60, maxHp: 60 }
+  ]);
+
+  const walls = [
+    { x: 150, y: 150, w: 50, h: 50 },
+    { x: 250, y: 100, w: 80, h: 30 }
+  ];
+
+  // ===== LOGIN =====
+  const login = () => {
+    const acc = USERS[username];
+    if (acc && acc.password === password) {
+      setUser({ ...acc, name: username });
+    } else alert("Wrong login");
+  };
+
+  // ===== MOUSE AIM =====
+  useEffect(() => {
+    const mouseMove = (e) => {
+      const rect = gameRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      setMouse({
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top
+      });
+    };
+
+    const shoot = () => {
+      const dx = mouse.x - player.x;
+      const dy = mouse.y - player.y;
+      const len = Math.sqrt(dx * dx + dy * dy);
+      if (len === 0) return;
+
+      setBullets((b) => [
+        ...b,
+        { x: player.x, y: player.y, vx: (dx / len) * 6, vy: (dy / len) * 6 }
+      ]);
+    };
+
+    window.addEventListener("mousemove", mouseMove);
+    window.addEventListener("click", shoot);
+
+    return () => {
+      window.removeEventListener("mousemove", mouseMove);
+      window.removeEventListener("click", shoot);
+    };
+  }, [mouse, player]);
+
+  // ===== MOVEMENT =====
+  useEffect(() => {
+    const move = (e) => {
+      setPlayer((p) => {
+        let { x, y } = p;
+        const speed = 4;
+
+        if (e.key === "w") y -= speed;
+        if (e.key === "s") y += speed;
+        if (e.key === "a") x -= speed;
+        if (e.key === "d") x += speed;
+
+        walls.forEach((w) => {
+          if (x > w.x - 20 && x < w.x + w.w && y > w.y - 20 && y < w.y + w.h) {
+            x = p.x;
+            y = p.y;
+          }
+        });
+
+        return { ...p, x, y };
+      });
+    };
+
+    window.addEventListener("keydown", move);
+    return () => window.removeEventListener("keydown", move);
+  }, []);
+
+  // ===== GAME LOOP =====
+  useEffect(() => {
+    const loop = setInterval(() => {
+      setBullets((bs) =>
+        bs
+          .map((b) => ({ ...b, x: b.x + b.vx, y: b.y + b.vy }))
+          .filter((b) => b.x > 0 && b.x < 400 && b.y > 0 && b.y < 400)
+      );
+
+      setEnemies((es) =>
+        es.map((e) => {
+          let dx = player.x - e.x;
+          let dy = player.y - e.y;
+          return { ...e, x: e.x + Math.sign(dx), y: e.y + Math.sign(dy) };
+        })
+      );
+
+      setEnemies((es) =>
+        es
+          .map((e) => {
+            bullets.forEach((b) => {
+              if (Math.abs(b.x - e.x) < 10 && Math.abs(b.y - e.y) < 10) {
+                e.hp -= 10;
+              }
+            });
+            return e;
+          })
+          .filter((e) => e.hp > 0)
+      );
+
+      setPlayer((p) => {
+        let hp = p.hp;
+        enemies.forEach((e) => {
+          if (Math.abs(e.x - p.x) < 15 && Math.abs(e.y - p.y) < 15) {
+            hp -= 0.5;
+          }
+        });
+        return { ...p, hp };
+      });
+    }, 30);
+
+    return () => clearInterval(loop);
+  }, [player, bullets, enemies]);
+
+  // ===== LOGIN SCREEN =====
+  if (!user) {
+    return (
+      <div>
+        <h1>Login</h1>
+        <input placeholder="user" onChange={(e) => setUsername(e.target.value)} />
+        <input placeholder="pass" type="password" onChange={(e) => setPassword(e.target.value)} />
+        <button onClick={login}>Login</button>
+      </div>
+    );
+  }
+
+  // ===== GAME =====
+  return (
+    <div>
+      <h2>{user.name}</h2>
+
+      <div style={{ width: 200 }}>
+        <div>{user.name}</div>
+        <div style={{ background: "gray", height: 6 }}>
+          <div style={{ width: `${(player.hp / player.maxHp) * 100}%`, height: 6, background: "green" }} />
+        </div>
+      </div>
+
+      <div ref={gameRef} style={{ border: "2px solid black", height: 400, width: 400, position: "relative" }}>
+
+        {walls.map((w, i) => (
+          <div key={i} style={{ position: "absolute", left: w.x, top: w.y, width: w.w, height: w.h, background: "gray" }} />
+        ))}
+
+        <div style={{ position: "absolute", left: player.x, top: player.y, width: 20, height: 20, background: "blue" }} />
+
+        {enemies.map((e, i) => (
+          <div key={i}>
+            <div style={{ position: "absolute", left: e.x, top: e.y - 10, width: 20, height: 4, background: "gray" }}>
+              <div style={{ width: `${(e.hp / e.maxHp) * 100}%`, height: 4, background: "red" }} />
+            </div>
+            <div style={{ position: "absolute", left: e.x, top: e.y, width: 20, height: 20, background: "red" }} />
+          </div>
+        ))}
+
+        {bullets.map((b, i) => (
+          <div key={i} style={{ position: "absolute", left: b.x, top: b.y, width: 5, height: 5, background: "black" }} />
+        ))}
+
+      </div>
+
+      <p>WASD = move | Mouse = aim | Click = shoot</p>
+    </div>
+  );
+}
